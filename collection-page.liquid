@@ -1,0 +1,856 @@
+{{ 'template-collection.css' | asset_url | stylesheet_tag }}
+{{ 'component-loading-overlay.css' | asset_url | stylesheet_tag }}
+{{ 'component-card.css' | asset_url | stylesheet_tag }}
+{{ 'component-price.css' | asset_url | stylesheet_tag }}
+
+{% if section.settings.image_shape == 'blob' %}
+  {{ 'mask-blobs.css' | asset_url | stylesheet_tag }}
+{%- endif -%}
+
+{%- if section.settings.enable_quick_add -%}
+  {{ 'quick-add.css' | asset_url | stylesheet_tag }}
+  <script src="{{ 'quick-add.js' | asset_url }}" defer="defer"></script>
+  <script src="{{ 'product-form.js' | asset_url }}" defer="defer"></script>
+{%- endif -%}
+
+{%- style -%}
+  .section-{{ section.id }}-padding {
+    padding-top: {{ section.settings.padding_top | times: 0.75 | round: 0 }}px;
+    padding-bottom: {{ section.settings.padding_bottom | times: 0.75 | round: 0 }}px;
+  }
+
+  @media screen and (min-width: 750px) {
+    .section-{{ section.id }}-padding {
+      padding-top: {{ section.settings.padding_top }}px;
+      padding-bottom: {{ section.settings.padding_bottom }}px;
+    }
+  }
+{%- endstyle -%}
+
+<div class="section-{{ section.id }}-padding">
+  {%- paginate collection.products by section.settings.products_per_page -%}
+    {% comment %} Sort is the first tabbable element when filter type is vertical {% endcomment %}
+    {%- if section.settings.enable_sorting and section.settings.filter_type == 'vertical' -%}
+      <facet-filters-form class="facets facets-vertical-sort page-width small-hide no-js-hidden">
+        <form class="facets-vertical-form" id="FacetSortForm">
+          <div class="facet-filters sorting caption">
+            <div class="facet-filters__field">
+              <h2 class="facet-filters__label caption-large text-body">
+                <label for="SortBy">{{ 'products.facets.sort_by_label' | t }}</label>
+              </h2>
+              <div class="select">
+                {%- assign sort_by = collection.sort_by | default: collection.default_sort_by -%}
+                <select
+                  name="sort_by"
+                  class="facet-filters__sort select__select caption-large"
+                  id="SortBy"
+                  aria-describedby="a11y-refresh-page-message"
+                >
+                  {%- for option in collection.sort_options -%}
+                    <option
+                      value="{{ option.value | escape }}"
+                      {% if option.value == sort_by %}
+                        selected="selected"
+                      {% endif %}
+                    >
+                      {{ option.name | escape }}
+                    </option>
+                  {%- endfor -%}
+                </select>
+                {% render 'icon-caret' %}
+              </div>
+            </div>
+            <noscript>
+              <button type="submit" class="facets__button-no-js button button--secondary">
+                {{ 'products.facets.sort_button' | t }}
+              </button>
+            </noscript>
+          </div>
+
+          <div class="product-count-vertical light" role="status">
+            <h2 class="product-count__text text-body">
+              <span id="ProductCountDesktop">
+                {%- if collection.results_count -%}
+                  {{
+                    'templates.search.results_with_count'
+                    | t: terms: collection.terms, count: collection.results_count
+                  }}
+                {%- elsif collection.products_count == collection.all_products_count -%}
+                  {{ 'products.facets.product_count_simple' | t: count: collection.products_count }}
+                {%- else -%}
+                  {{
+                    'products.facets.product_count'
+                    | t: product_count: collection.products_count, count: collection.all_products_count
+                  }}
+                {%- endif -%}
+              </span>
+            </h2>
+            <div class="loading-overlay__spinner">
+              <svg
+                aria-hidden="true"
+                focusable="false"
+                class="spinner"
+                viewBox="0 0 66 66"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <circle class="path" fill="none" stroke-width="6" cx="33" cy="33" r="30"></circle>
+              </svg>
+            </div>
+          </div>
+        </form>
+      </facet-filters-form>
+    {%- endif -%}
+
+    <div class="{% if section.settings.filter_type == 'vertical' %} facets-vertical page-width{% endif %}">
+      {{ 'component-facets.css' | asset_url | stylesheet_tag }}
+      <script src="{{ 'facets.js' | asset_url }}" defer="defer"></script>
+      {%- if section.settings.enable_filtering or section.settings.enable_sorting -%}
+        <aside
+          aria-labelledby="verticalTitle"
+          class="facets-wrapper{% unless section.settings.enable_filtering %} facets-wrapper--no-filters{% endunless %}{% if section.settings.filter_type != 'vertical' %} page-width{% endif %}"
+          id="main-collection-filters"
+          data-id="{{ section.id }}"
+        >
+          {% render 'facets',
+            results: collection,
+            enable_filtering: section.settings.enable_filtering,
+            enable_sorting: section.settings.enable_sorting,
+            filter_type: section.settings.filter_type,
+            paginate: paginate
+          %}
+        </aside>
+      {%- endif -%}
+
+      <div
+        class="product-grid-container{% if settings.animations_reveal_on_scroll %} scroll-trigger animate--slide-in{% endif %}"
+        id="ProductGridContainer"
+        {% if settings.animations_reveal_on_scroll %}
+          data-cascade
+        {% endif %}
+      >
+        {%- if collection.products.size == 0 -%}
+          <div class="collection collection--empty page-width" id="product-grid" data-id="{{ section.id }}">
+            <div class="loading-overlay gradient"></div>
+            <div class="title-wrapper center">
+              <h2 class="title title--primary">
+                {{ 'sections.collection_template.empty' | t -}}
+                <br>
+                {{
+                  'sections.collection_template.use_fewer_filters_html'
+                  | t: link: collection.url, class: 'underlined-link link'
+                }}
+              </h2>
+            </div>
+          </div>
+        {%- else -%}
+          <div class="collection{% if section.settings.filter_type != 'vertical' %} page-width{% endif %}">
+            <div class="loading-overlay gradient"></div>
+
+            <ul
+              id="product-grid"
+              data-id="{{ section.id }}"
+              class="
+                grid product-grid grid--{{ section.settings.columns_mobile }}-col-tablet-down
+                grid--{{ section.settings.columns_desktop }}-col-desktop
+              "
+            >
+              {%- comment -%}
+                VARIANT AS PRODUCT CARD IMPLEMENTATION
+                =====================================
+                
+                This code modifies the standard collection grid to display each variant 
+                as its own separate product card instead of showing products only.
+                
+                HOW IT WORKS:
+                1. Double loop: First through products, then through each product's variants
+                2. Each variant gets its own <li> grid item with full product card styling
+                3. Maintains all original theme styling, animations, and responsive behavior
+                4. Links directly to variant URL for proper product page experience
+                
+                KEY FEATURES:
+                - Variant-specific images (fallback to product featured image)
+                - Combined titles: "Product Name - Variant Name" 
+                - Variant-specific pricing and availability
+                - Direct variant URLs for seamless shopping experience
+                - Maintains lazy loading, animations, and all theme features
+                
+                DEVELOPER NOTES:
+                - Works with any Shopify theme that uses card-product structure
+                - Preserves all section settings (columns, image ratios, quick add, etc.)
+                - No apps required - pure Liquid implementation
+                - Easy to customize title format, image logic, or styling
+              {%- endcomment -%}
+              
+              {%- assign variant_index = 0 -%}
+              
+              {%- comment -%} MAIN PRODUCT LOOP - Loop through each product in collection {%- endcomment -%}
+              {%- for product in collection.products -%}
+                
+                {%- comment -%} VARIANT LOOP - Loop through each variant of current product {%- endcomment -%}
+                {%- for variant in product.variants -%}
+                  
+                  {%- comment -%} VARIANT INDEX - Track total variants for lazy loading and animations {%- endcomment -%}
+                  {%- assign variant_index = variant_index | plus: 1 -%}
+                  
+                  {%- comment -%} LAZY LOADING - Enable lazy loading after first 2 variant cards {%- endcomment -%}
+                  {% assign lazy_load = false %}
+                  {%- if variant_index > 2 -%}
+                    {%- assign lazy_load = true -%}
+                  {%- endif -%}
+                  
+                  {%- comment -%} 
+                    VARIANT DATA PREPARATION
+                    ========================
+                    Create variant-specific variables that will be used throughout the card.
+                    This makes the code cleaner and easier to customize.
+                  {%- endcomment -%}
+                  {%- liquid
+                    assign variant_product = product
+                    
+                    # TITLE LOGIC: Combine product title with variant title
+                    assign variant_product_title = product.title
+                    if variant.title != 'Default Title'
+                      assign variant_product_title = product.title | append: ' - ' | append: variant.title
+                    endif
+                    
+                    # VARIANT-SPECIFIC DATA
+                    assign variant_product_url = variant.url
+                    assign variant_product_image = variant.featured_image | default: product.featured_image
+                    assign variant_product_price = variant.price
+                    assign variant_product_compare_at_price = variant.compare_at_price
+                    assign variant_product_available = variant.available
+                    assign variant_product_id = variant.id
+                  -%}
+                  
+                  {%- comment -%} 
+                    GRID ITEM - Each variant becomes its own grid item
+                    ================================================
+                    Maintains exact same classes and animation structure as original theme
+                  {%- endcomment -%}
+                  <li
+                    class="grid__item{% if settings.animations_reveal_on_scroll %} scroll-trigger animate--slide-in{% endif %}"
+                    {% if settings.animations_reveal_on_scroll %}
+                      data-cascade
+                      style="--animation-order: {{ variant_index }};"
+                    {% endif %}
+                  >
+                    {%- comment -%} 
+                      VARIANT PRODUCT CARD
+                      ===================
+                      This is a custom implementation that replicates the exact structure 
+                      of the theme's card-product snippet, but adapted for variants.
+                      
+                      IMPORTANT: This maintains all theme styling by using:
+                      - Same HTML structure as original card-product
+                      - Same CSS classes (card-wrapper, card, card__inner, etc.)
+                      - Same conditional logic for card styles and image shapes
+                      - Same responsive image handling and lazy loading
+                    {%- endcomment -%}
+                    {%- comment -%} CARD WRAPPER - Standard theme card wrapper structure {%- endcomment -%}
+                    <div class="card-wrapper product-card-wrapper underline-links-hover">
+                      
+                      {%- comment -%} 
+                        MAIN CARD CONTAINER
+                        ==================
+                        Uses theme's card style settings and maintains all conditional CSS classes.
+                        The style attribute handles image ratios based on section settings.
+                      {%- endcomment -%}
+                      <div
+                        class="
+                          card card--{{ settings.card_style }}
+                          {% if variant_product_image %} card--media{% else %} card--text{% endif %}
+                          {% if settings.card_style == 'card' %} color-{{ settings.card_color_scheme }} gradient{% endif %}
+                          {% if section.settings.image_shape and section.settings.image_shape != 'default' %} card--shape{% endif %}
+                        "
+                        style="--ratio-percent: {% if section.settings.image_ratio == 'portrait' %}125%{% elsif section.settings.image_ratio == 'square' %}100%{% else %}{{ 1 | divided_by: variant_product_image.aspect_ratio | times: 100 }}%{% endif %};"
+                      >
+                        <div
+                          class="card__inner {% if settings.card_style == 'standard' %}color-{{ settings.card_color_scheme }} gradient{% endif %}{% if variant_product_image or settings.card_style == 'standard' %} ratio{% endif %}"
+                          style="--ratio-percent: {% if section.settings.image_ratio == 'portrait' %}125%{% elsif section.settings.image_ratio == 'square' %}100%{% else %}{{ 1 | divided_by: variant_product_image.aspect_ratio | times: 100 }}%{% endif %};"
+                        >
+                          {%- comment -%} 
+                            VARIANT IMAGE SECTION
+                            ====================
+                            Shows variant-specific image with fallback to product featured image.
+                            Maintains all theme image styling including shapes and hover effects.
+                          {%- endcomment -%}
+                          {%- if variant_product_image -%}
+                            <div class="card__media{% if section.settings.image_shape and section.settings.image_shape != 'default' %} shape--{{ section.settings.image_shape }} color-{{ settings.card_color_scheme }} gradient{% endif %}">
+                              <div class="media media--transparent media--hover-effect">
+                                {%- comment -%} PRIMARY VARIANT IMAGE with responsive srcset {%- endcomment -%}
+                                <img
+                                  srcset="
+                                    {%- if variant_product_image.width >= 165 -%}{{ variant_product_image | image_url: width: 165 }} 165w,{%- endif -%}
+                                    {%- if variant_product_image.width >= 360 -%}{{ variant_product_image | image_url: width: 360 }} 360w,{%- endif -%}
+                                    {%- if variant_product_image.width >= 533 -%}{{ variant_product_image | image_url: width: 533 }} 533w,{%- endif -%}
+                                    {%- if variant_product_image.width >= 720 -%}{{ variant_product_image | image_url: width: 720 }} 720w,{%- endif -%}
+                                    {%- if variant_product_image.width >= 940 -%}{{ variant_product_image | image_url: width: 940 }} 940w,{%- endif -%}
+                                    {%- if variant_product_image.width >= 1066 -%}{{ variant_product_image | image_url: width: 1066 }} 1066w,{%- endif -%}
+                                    {{ variant_product_image | image_url }} {{ variant_product_image.width }}w
+                                  "
+                                  src="{{ variant_product_image | image_url: width: 533 }}"
+                                  sizes="(min-width: {{ settings.page_width }}px) {{ settings.page_width | minus: 130 | divided_by: 4 }}px, (min-width: 990px) calc((100vw - 130px) / 4), (min-width: 750px) calc((100vw - 120px) / 3), calc((100vw - 35px) / 2)"
+                                  alt="{{ variant_product_image.alt | escape }}"
+                                  class="motion-reduce"
+                                  {% unless lazy_load == false %}
+                                    loading="lazy"
+                                  {% endunless %}
+                                  width="{{ variant_product_image.width }}"
+                                  height="{{ variant_product_image.height }}"
+                                >
+                                
+                                {%- comment -%} SECONDARY IMAGE - Hover effect image (uses product's second image) {%- endcomment -%}
+                                {%- if section.settings.show_secondary_image and product.media[1] != null -%}
+                                  <img
+                                    srcset="
+                                      {%- if product.media[1].width >= 165 -%}{{ product.media[1] | image_url: width: 165 }} 165w,{%- endif -%}
+                                      {%- if product.media[1].width >= 360 -%}{{ product.media[1] | image_url: width: 360 }} 360w,{%- endif -%}
+                                      {%- if product.media[1].width >= 533 -%}{{ product.media[1] | image_url: width: 533 }} 533w,{%- endif -%}
+                                      {%- if product.media[1].width >= 720 -%}{{ product.media[1] | image_url: width: 720 }} 720w,{%- endif -%}
+                                      {%- if product.media[1].width >= 940 -%}{{ product.media[1] | image_url: width: 940 }} 940w,{%- endif -%}
+                                      {%- if product.media[1].width >= 1066 -%}{{ product.media[1] | image_url: width: 1066 }} 1066w,{%- endif -%}
+                                      {{ product.media[1] | image_url }} {{ product.media[1].width }}w
+                                    "
+                                    src="{{ product.media[1] | image_url: width: 533 }}"
+                                    sizes="(min-width: {{ settings.page_width }}px) {{ settings.page_width | minus: 130 | divided_by: 4 }}px, (min-width: 990px) calc((100vw - 130px) / 4), (min-width: 750px) calc((100vw - 120px) / 3), calc((100vw - 35px) / 2)"
+                                    alt=""
+                                    class="motion-reduce"
+                                    loading="lazy"
+                                    width="{{ product.media[1].width }}"
+                                    height="{{ product.media[1].height }}"
+                                  >
+                                {%- endif -%}
+                              </div>
+                            </div>
+                          {%- endif -%}
+                          
+                          {%- comment -%} 
+                            CARD CONTENT (No Media) - Used when there's no variant image
+                            ============================================================
+                            This section only shows when variant has no image. Contains title and badges.
+                          {%- endcomment -%}
+                          <div class="card__content">
+                            <div class="card__information">
+                              <h3
+                                class="card__heading"
+                                {% if variant_product_image == null and settings.card_style == 'standard' %}
+                                  id="title-{{ section.id }}-{{ variant_product_id }}"
+                                {% endif %}
+                              >
+                                {%- comment -%} VARIANT TITLE LINK - Goes directly to variant URL {%- endcomment -%}
+                                <a
+                                  href="{{ variant_product_url }}"
+                                  id="StandardCardNoMediaLink-{{ section.id }}-{{ variant_product_id }}"
+                                  class="full-unstyled-link"
+                                  aria-labelledby="StandardCardNoMediaLink-{{ section.id }}-{{ variant_product_id }} NoMediaStandardBadge-{{ section.id }}-{{ variant_product_id }}"
+                                >
+                                  {{ variant_product_title | escape }}
+                                </a>
+                              </h3>
+                            </div>
+                            
+                            {%- comment -%} 
+                              VARIANT BADGES (No Media)
+                              =========================
+                              Shows variant-specific sold out or sale badges when no image is present
+                            {%- endcomment -%}
+                            <div class="card__badge {{ settings.badge_position }}">
+                              {%- if variant_product_available == false -%}
+                                <span
+                                  id="NoMediaStandardBadge-{{ section.id }}-{{ variant_product_id }}"
+                                  class="badge badge--bottom-left color-{{ settings.sold_out_badge_color_scheme }}"
+                                >
+                                  {{- 'products.product.sold_out' | t -}}
+                                </span>
+                              {%- elsif variant_product_compare_at_price > variant_product_price and variant_product_available -%}
+                                <span
+                                  id="NoMediaStandardBadge-{{ section.id }}-{{ variant_product_id }}"
+                                  class="badge badge--bottom-left color-{{ settings.sale_badge_color_scheme }}"
+                                >
+                                  {{variant_product_compare_at_price | minus: variant_product_price | times: 100 | divided_by: variant_product_compare_at_price }}% OFF
+                                </span>
+                              {%- endif -%}
+                            </div>
+                          </div>
+                        </div>
+                        
+                        {%- comment -%} 
+                          MAIN CARD CONTENT SECTION
+                          ========================
+                          Contains product information, pricing, and quick add functionality.
+                          This is the primary content area that appears below or overlaid on the image.
+                        {%- endcomment -%}
+                        <div class="card__content">
+                          <div class="card__information">
+                            <h3
+                              class="card__heading{% if variant_product_image or settings.card_style == 'standard' %} h5{% endif %}"
+                              {% if variant_product_image or settings.card_style == 'card' %}
+                                id="title-{{ section.id }}-{{ variant_product_id }}"
+                              {% endif %}
+                            >
+                              {%- comment -%} MAIN VARIANT TITLE LINK - Primary clickable title {%- endcomment -%}
+                              <a
+                                href="{{ variant_product_url }}"
+                                id="CardLink-{{ section.id }}-{{ variant_product_id }}"
+                                class="full-unstyled-link"
+                                aria-labelledby="CardLink-{{ section.id }}-{{ variant_product_id }} Badge-{{ section.id }}-{{ variant_product_id }}"
+                              >
+                                {{ variant_product_title | escape }}
+                              </a>
+                            </h3>
+                            
+                            {%- comment -%} 
+                              PRODUCT INFORMATION SECTION
+                              ==========================
+                              Contains vendor, ratings, pricing, and quick add functionality
+                            {%- endcomment -%}
+                            <div class="card-information">
+                              {%- comment -%} VENDOR DISPLAY - Shows if enabled in section settings {%- endcomment -%}
+                              {%- if section.settings.show_vendor -%}
+                                <span class="visually-hidden">{{ 'accessibility.vendor' | t }}</span>
+                                <div class="caption-with-letter-spacing light">{{ product.vendor }}</div>
+                              {%- endif -%}
+
+                              {%- comment -%} PRODUCT RATINGS - Uses product-level ratings (not variant-specific) {%- endcomment -%}
+                              {%- if section.settings.show_rating and product.metafields.reviews.rating.value != blank -%}
+                                {% liquid
+                                  assign rating_decimal = 0
+                                  assign decimal = product.metafields.reviews.rating.value.rating | modulo: 1
+                                  if decimal >= 0.3 and decimal <= 0.7
+                                    assign rating_decimal = 0.5
+                                  elsif decimal > 0.7
+                                    assign rating_decimal = 1
+                                  endif
+                                %}
+                                <div
+                                  class="rating"
+                                  role="img"
+                                  aria-label="{{ 'accessibility.star_reviews_info' | t: rating_value: product.metafields.reviews.rating.value, rating_max: product.metafields.reviews.rating.value.scale_max }}"
+                                >
+                                  <span
+                                    aria-hidden="true"
+                                    class="rating-star"
+                                    style="--rating: {{ product.metafields.reviews.rating.value.rating | floor }}; --rating-max: {{ product.metafields.reviews.rating.value.scale_max }}; --rating-decimal: {{ rating_decimal }};"
+                                  ></span>
+                                </div>
+                                <p class="rating-text caption">
+                                  <span aria-hidden="true">
+                                    {{- product.metafields.reviews.rating.value }} /
+                                    {{ product.metafields.reviews.rating.value.scale_max -}}
+                                  </span>
+                                </p>
+                                <p class="rating-count caption">
+                                  <span aria-hidden="true">({{ product.metafields.reviews.rating_count }})</span>
+                                  <span class="visually-hidden">
+                                    {{- product.metafields.reviews.rating_count }}
+                                    {{ 'accessibility.total_reviews' | t -}}
+                                  </span>
+                                </p>
+                              {%- endif -%}
+
+                              {%- comment -%} 
+                                VARIANT-SPECIFIC PRICING
+                                =======================
+                                Custom price rendering that shows variant price instead of product price.
+                                Handles both regular and sale pricing with proper accessibility markup.
+                                
+                                IMPORTANT: This replaces the standard {% render 'price' %} snippet
+                                to show variant-specific pricing instead of product pricing.
+                              {%- endcomment -%}
+                              <div class="price price--listing">
+                                <div class="price__container">
+                                  {%- if variant_product_compare_at_price > variant_product_price -%}
+                                    {%- comment -%} SALE PRICING - Show both compare at price and sale price {%- endcomment -%}
+                                    <dl class="price__regular">
+                                      <dt>
+                                        <span class="visually-hidden visually-hidden--inline">{{ 'products.product.price.regular_price' | t }}</span>
+                                      </dt>
+                                      <dd class="price__sale">
+                                        <s class="price-item price-item--regular">
+                                          {{ variant_product_compare_at_price | money }}
+                                        </s>
+                                      </dd>
+                                    </dl>
+                                    <dl class="price__sale">
+                                      <dt>
+                                        <span class="visually-hidden visually-hidden--inline">{{ 'products.product.price.sale_price' | t }}</span>
+                                      </dt>
+                                      <dd>
+                                        <span class="price-item price-item--sale price-item--last">
+                                          {{ variant_product_price | money }}
+                                        </span>
+                                      </dd>
+                                    </dl>
+                                  {%- else -%}
+                                    {%- comment -%} REGULAR PRICING - Show only variant price {%- endcomment -%}
+                                    <dl class="price__regular">
+                                      <dt>
+                                        <span class="visually-hidden visually-hidden--inline">{{ 'products.product.price.regular_price' | t }}</span>
+                                      </dt>
+                                      <dd>
+                                        <span class="price-item price-item--regular">
+                                          {{ variant_product_price | money }}
+                                        </span>
+                                      </dd>
+                                    </dl>
+                                  {%- endif -%}
+                                </div>
+                              </div>
+                              
+                              {%- comment -%} 
+                                VARIANT QUICK ADD FUNCTIONALITY
+                                ==============================
+                                This is the key part that makes quick add work with variants.
+                                
+                                CRITICAL IMPLEMENTATION NOTES:
+                                1. Form must use 'product' object (not variant) as second parameter
+                                2. Hidden input must contain the specific variant.id
+                                3. This allows direct add-to-cart for the specific variant
+                                
+                                DEVELOPER TIPS:
+                                - Always use product object in form tag to avoid Liquid errors
+                                - variant.id in hidden input targets the specific variant
+                                - Maintains all theme quick-add styling and functionality
+                              {%- endcomment -%}
+                              {%- if section.settings.enable_quick_add -%}
+                                <div class="quick-add no-js-hidden">
+                                  {%- liquid
+                                    assign product_form_id = 'quick-add-' | append: section.id | append: variant_product_id
+                                    assign qty_rules = false
+                                    if variant.quantity_rule.min > 1 or variant.quantity_rule.max != null or variant.quantity_rule.increment > 1
+                                      assign qty_rules = true
+                                    endif
+                                  -%}
+                                  {%- if variant_product_available -%}
+                                    <product-form data-section-id="{{ section.id }}">
+                                      {%- comment -%} 
+                                        IMPORTANT: Use 'product' object here, NOT 'variant'
+                                        The hidden input below specifies which variant to add
+                                      {%- endcomment -%}
+                                      {%- form 'product',
+                                        product,
+                                        id: product_form_id,
+                                        class: 'form',
+                                        novalidate: 'novalidate',
+                                        data-type: 'add-to-cart-form'
+                                      -%}
+                                        {%- comment -%} This targets the specific variant for add to cart {%- endcomment -%}
+                                        <input
+                                          type="hidden"
+                                          name="id"
+                                          value="{{ variant_product_id }}"
+                                          class="product-variant-id"
+                                        >
+                                        <button
+                                          id="{{ product_form_id }}-submit"
+                                          type="submit"
+                                          name="add"
+                                          class="quick-add__submit button button--full-width button--secondary"
+                                          aria-haspopup="dialog"
+                                          aria-labelledby="{{ product_form_id }}-submit title-{{ section.id }}-{{ variant_product_id }}"
+                                          aria-live="polite"
+                                          data-sold-out-message="true"
+                                        >
+                                          <span>
+                                            {{ 'products.product.add_to_cart' | t }}
+                                          </span>
+                                          <span class="sold-out-message hidden">
+                                            {{ 'products.product.sold_out' | t }}
+                                          </span>
+                                          <div class="loading-overlay__spinner hidden">
+                                            <svg
+                                              aria-hidden="true"
+                                              focusable="false"
+                                              class="spinner"
+                                              viewBox="0 0 66 66"
+                                              xmlns="http://www.w3.org/2000/svg"
+                                            >
+                                              <circle class="path" fill="none" stroke-width="6" cx="33" cy="33" r="30"></circle>
+                                            </svg>
+                                          </div>
+                                        </button>
+                                      {%- endform -%}
+                                    </product-form>
+                                  {%- else -%}
+                                    {%- comment -%} SOLD OUT STATE - Show disabled button {%- endcomment -%}
+                                    <button
+                                      type="button"
+                                      class="quick-add__submit button button--full-width button--secondary"
+                                      disabled
+                                    >
+                                      {{ 'products.product.sold_out' | t }}
+                                    </button>
+                                  {%- endif -%}
+                                </div>
+                              {%- endif -%}
+                            </div>
+                          </div>
+                          
+                          {%- comment -%} 
+                            VARIANT BADGES (Main Content)
+                            =============================
+                            Shows variant-specific badges (sold out, sale percentage)
+                            These appear over the main content area
+                          {%- endcomment -%}
+                          <div class="card__badge {{ settings.badge_position }}">
+                            {%- if variant_product_available == false -%}
+                              <span
+                                id="Badge-{{ section.id }}-{{ variant_product_id }}"
+                                class="badge badge--bottom-left color-{{ settings.sold_out_badge_color_scheme }}"
+                              >
+                                {{- 'products.product.sold_out' | t -}}
+                              </span>
+                            {%- elsif variant_product_compare_at_price > variant_product_price and variant_product_available -%}
+                              <span
+                                id="Badge-{{ section.id }}-{{ variant_product_id }}"
+                                class="badge badge--bottom-left color-{{ settings.sale_badge_color_scheme }}"
+                              >
+                                {{variant_product_compare_at_price | minus: variant_product_price | times: 100 | divided_by: variant_product_compare_at_price }}% OFF
+                              </span>
+                            {%- endif -%}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                  {%- comment -%} END VARIANT LOOP {%- endcomment -%}
+                {%- endfor -%}
+                {%- comment -%} END PRODUCT LOOP {%- endcomment -%}
+              {%- endfor -%}
+              
+              {%- comment -%}
+                END OF VARIANT AS PRODUCT CARD IMPLEMENTATION
+                ============================================
+                
+                SUMMARY FOR DEVELOPERS:
+                - Each variant now displays as its own product card
+                - Maintains all theme styling, animations, and functionality
+                - Direct variant URLs for seamless shopping experience
+                - Variant-specific pricing, images, and availability
+                - Quick add functionality works perfectly with variants
+                
+                TO CUSTOMIZE:
+                1. Modify variant_product_title logic for different title formats
+                2. Adjust image fallback logic in variant_product_image assignment
+                3. Customize badge calculations or add additional variant-specific badges
+                4. Modify pricing display format in the custom price section
+                
+                WORKS WITH ANY THEME:
+                - Uses standard Shopify card-product structure
+                - Respects all theme settings (columns, ratios, colors, etc.)
+                - No custom CSS needed - uses existing theme styles
+                - Easy to implement in any collection template
+              {%- endcomment -%}
+            </ul>
+
+            {%- if paginate.pages > 1 -%}
+              {% render 'pagination', paginate: paginate, anchor: '' %}
+            {%- endif -%}
+          </div>
+        {%- endif -%}
+      </div>
+    </div>
+  {%- endpaginate -%}
+  {% if section.settings.image_shape == 'arch' %}
+    {% render 'mask-arch' %}
+  {%- endif -%}
+</div>
+
+{% schema %}
+{
+  "name": "t:sections.main-collection-product-grid.name",
+  "class": "section",
+  "settings": [
+    {
+      "type": "range",
+      "id": "products_per_page",
+      "min": 8,
+      "max": 24,
+      "step": 4,
+      "default": 16,
+      "label": "t:sections.main-collection-product-grid.settings.products_per_page.label"
+    },
+    {
+      "type": "range",
+      "id": "columns_desktop",
+      "min": 1,
+      "max": 5,
+      "step": 1,
+      "default": 4,
+      "label": "t:sections.main-collection-product-grid.settings.columns_desktop.label"
+    },
+    {
+      "type": "header",
+      "content": "t:sections.main-collection-product-grid.settings.header__3.content"
+    },
+    {
+      "type": "select",
+      "id": "image_ratio",
+      "options": [
+        {
+          "value": "adapt",
+          "label": "t:sections.main-collection-product-grid.settings.image_ratio.options__1.label"
+        },
+        {
+          "value": "portrait",
+          "label": "t:sections.main-collection-product-grid.settings.image_ratio.options__2.label"
+        },
+        {
+          "value": "square",
+          "label": "t:sections.main-collection-product-grid.settings.image_ratio.options__3.label"
+        }
+      ],
+      "default": "adapt",
+      "label": "t:sections.main-collection-product-grid.settings.image_ratio.label"
+    },
+    {
+      "type": "select",
+      "id": "image_shape",
+      "options": [
+        {
+          "value": "default",
+          "label": "t:sections.all.image_shape.options__1.label"
+        },
+        {
+          "value": "arch",
+          "label": "t:sections.all.image_shape.options__2.label"
+        },
+        {
+          "value": "blob",
+          "label": "t:sections.all.image_shape.options__3.label"
+        },
+        {
+          "value": "chevronleft",
+          "label": "t:sections.all.image_shape.options__4.label"
+        },
+        {
+          "value": "chevronright",
+          "label": "t:sections.all.image_shape.options__5.label"
+        },
+        {
+          "value": "diamond",
+          "label": "t:sections.all.image_shape.options__6.label"
+        },
+        {
+          "value": "parallelogram",
+          "label": "t:sections.all.image_shape.options__7.label"
+        },
+        {
+          "value": "round",
+          "label": "t:sections.all.image_shape.options__8.label"
+        }
+      ],
+      "default": "default",
+      "label": "t:sections.all.image_shape.label",
+      "info": "t:sections.all.image_shape.info"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_secondary_image",
+      "default": false,
+      "label": "t:sections.main-collection-product-grid.settings.show_secondary_image.label"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_vendor",
+      "default": false,
+      "label": "t:sections.main-collection-product-grid.settings.show_vendor.label"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_rating",
+      "default": false,
+      "label": "t:sections.main-collection-product-grid.settings.show_rating.label",
+      "info": "t:sections.main-collection-product-grid.settings.show_rating.info"
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_quick_add",
+      "default": false,
+      "label": "t:sections.main-collection-product-grid.settings.enable_quick_buy.label"
+    },
+    {
+      "type": "header",
+      "content": "t:sections.main-collection-product-grid.settings.header__1.content"
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_filtering",
+      "default": true,
+      "label": "t:sections.main-collection-product-grid.settings.enable_filtering.label",
+      "info": "t:sections.main-collection-product-grid.settings.enable_filtering.info"
+    },
+    {
+      "type": "select",
+      "id": "filter_type",
+      "options": [
+        {
+          "value": "horizontal",
+          "label": "t:sections.main-collection-product-grid.settings.filter_type.options__1.label"
+        },
+        {
+          "value": "vertical",
+          "label": "t:sections.main-collection-product-grid.settings.filter_type.options__2.label"
+        },
+        {
+          "value": "drawer",
+          "label": "t:sections.main-collection-product-grid.settings.filter_type.options__3.label"
+        }
+      ],
+      "default": "horizontal",
+      "label": "t:sections.main-collection-product-grid.settings.filter_type.label",
+      "info": "t:sections.main-collection-product-grid.settings.filter_type.info"
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_sorting",
+      "default": true,
+      "label": "t:sections.main-collection-product-grid.settings.enable_sorting.label"
+    },
+    {
+      "type": "header",
+      "content": "t:sections.main-collection-product-grid.settings.header_mobile.content"
+    },
+    {
+      "type": "select",
+      "id": "columns_mobile",
+      "default": "2",
+      "label": "t:sections.main-collection-product-grid.settings.columns_mobile.label",
+      "options": [
+        {
+          "value": "1",
+          "label": "t:sections.main-collection-product-grid.settings.columns_mobile.options__1.label"
+        },
+        {
+          "value": "2",
+          "label": "t:sections.main-collection-product-grid.settings.columns_mobile.options__2.label"
+        }
+      ]
+    },
+    {
+      "type": "header",
+      "content": "t:sections.all.padding.section_padding_heading"
+    },
+    {
+      "type": "range",
+      "id": "padding_top",
+      "min": 0,
+      "max": 100,
+      "step": 4,
+      "unit": "px",
+      "label": "t:sections.all.padding.padding_top",
+      "default": 36
+    },
+    {
+      "type": "range",
+      "id": "padding_bottom",
+      "min": 0,
+      "max": 100,
+      "step": 4,
+      "unit": "px",
+      "label": "t:sections.all.padding.padding_bottom",
+      "default": 36
+    }
+  ]
+}
+{% endschema %}
